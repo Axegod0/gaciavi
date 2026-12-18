@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "regions": ["fra1"],
+  "rewrites": [
+    { "source": "/", "destination": "/play.html" },
+    { "source": "/play", "destination": "/play.html" },
+    { "source": "/monitor", "destination": "/monitor.html" }
+  ]
+}

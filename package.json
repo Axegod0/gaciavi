@@ -1,0 +1,21 @@
+{
+  "name": "gaciavi-tiktok-ihale",
+  "version": "1.0.0",
+  "description": "Gacı Avı — TikTok Açık Arttırma Parti Oyunu (Vercel + Supabase + Chrome Eklentisi)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
+    "@vercel/functions": "^4.0.4",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.1"
+  }
+}

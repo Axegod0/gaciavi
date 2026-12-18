@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gacı Avı — Ortak Monitör Panosu</title>
+  <link rel="stylesheet" href="/monitor.css" />
+</head>
+<body>
+  <div class="monitor-shell">
+    <header class="m-header">
+      <div class="m-brand">
+        <span class="m-logo">🔨🎬</span>
+        <div>
+          <h1>GACI AVI — CANLI İHALE PANOSU</h1>
+          <p id="m-subtitle">Ortak Monitör Görünümü</p>
+        </div>
+      </div>
+      <div class="m-header-right">
+        <span id="m-room-code" class="pill pill-cyan">ODA: ----</span>
+        <span id="m-conn-pill" class="pill pill-red">Bağlanıyor</span>
+      </div>
+    </header>
+
+    <main class="m-main">
+      <!-- LOBBY -->
+      <section id="m-lobby" class="panel-grid">
+        <div class="m-card qr-panel">
+          <h2>Telefonla Katıl</h2>
+          <div id="m-net-badge" class="pill pill-cyan" style="display:inline-block;margin-bottom:8px;">☁️ Bulut Sunucu Hazır</div>
+          <img id="m-qr-img" class="qr-img" alt="QR Kod" />
+          <div id="m-join-url" class="join-url"></div>
+          <div class="actions-bar" style="justify-content:center;margin-top:10px;">
+            <button id="m-btn-copy-url" class="btn btn-ghost">📋 Linki Kopyala</button>
+            <button id="m-btn-new-room" class="btn btn-ghost">🔄 Yeni Oda Aç</button>
+          </div>
+          <p class="muted" style="margin-top:10px;">Kamerayı okut veya linki WhatsApp / Discord’dan paylaş.</p>
+        </div>
+
+        <div class="m-card">
+          <div class="row-between">
+            <h2>Oyuncular & Ayarlar</h2>
+            <button id="m-btn-shuffle" class="btn btn-ghost">🔀 Sırayı Karıştır</button>
+          </div>
+
+          <div class="config-row">
+            <label>Bütçe (₺) <input id="cfg-budget" type="number" min="1" max="500" /></label>
+            <label>Slot <input id="cfg-slots" type="number" min="1" max="12" /></label>
+            <label>Süre (sn) <input id="cfg-sec" type="number" min="3" max="60" /></label>
+            <label>Uzatma (+sn) <input id="cfg-ext" type="number" min="1" max="30" /></label>
+            <button id="m-btn-save-cfg" class="btn btn-ghost">Kaydet</button>
+          </div>
+
+          <ul id="m-lobby-players" class="m-players"></ul>
+
+          <div class="actions-bar">
+            <button id="m-btn-start" class="btn btn-primary">🚀 Oyunu Başlat</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- GAMEPLAY (BROWSING / AUCTION / RESULT) -->
+      <section id="m-stage" class="stage-grid hidden">
+        <div class="m-card stage-center">
+          <div id="m-browsing-box" class="hidden">
+            <div class="eyebrow">SIRADAKİ İHALE BAŞLATAN</div>
+            <h2 id="m-turn-owner" class="big-name">-</h2>
+            <p class="muted">Ortak ekranda TikTok açıp <strong>Chrome Eklentisi</strong> üzerinden ihaleyi başlatabilir veya buradan test turu açabilirsin.</p>
+            <div class="actions-bar">
+              <button id="m-btn-manual-auction" class="btn btn-primary">🔨 Test İhalesi Başlat</button>
+              <button id="m-btn-force-voting" class="btn btn-ghost">🗳️ Oylamaya Geç</button>
+            </div>
+          </div>
+
+          <div id="m-auction-box" class="hidden">
+            <div class="auction-head">
+              <span id="m-round-tag" class="pill pill-cyan">TUR #1</span>
+              <span id="m-timer-big" class="timer-big">10.0 sn</span>
+            </div>
+            <div class="timer-track"><div id="m-timer-bar" class="timer-fill"></div></div>
+            <div class="auction-body">
+              <img id="m-video-thumb" class="video-thumb hidden" alt="Video" />
+              <div class="auction-leader-box">
+                <div id="m-video-author" class="video-author">@tiktok</div>
+                <div id="m-leader-amount" class="leader-amount">Teklif Yok</div>
+                <div id="m-leader-name" class="leader-name">Kimse girmezse 1₺ sıra sahibine gider</div>
+              </div>
+            </div>
+            <ul id="m-bid-feed" class="m-feed"></ul>
+            <div class="actions-bar">
+              <button id="m-btn-skip" class="btn btn-ghost">⏭️ İptal / Pas</button>
+              <button id="m-btn-end-now" class="btn btn-ghost">🔨 Şimdi Bitir</button>
+            </div>
+          </div>
+
+          <div id="m-result-box" class="hidden">
+            <div class="eyebrow">TUR SONUCU</div>
+            <h2 id="m-res-winner" class="big-name">-</h2>
+            <div id="m-res-price" class="leader-amount">1₺</div>
+            <p id="m-res-note" class="muted"></p>
+            <div class="actions-bar">
+              <button id="m-btn-next-turn" class="btn btn-primary">➡️ Devam Et</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="m-card roster-panel">
+          <h3>Oyuncu Kadroları</h3>
+          <div id="m-roster" class="roster-list"></div>
+        </aside>
+      </section>
+
+      <!-- VOTING -->
+      <section id="m-voting" class="m-card hidden">
+        <div class="row-between">
+          <div>
+            <h2>🗳️ Kadroları Oylama</h2>
+            <p id="m-vote-progress" class="muted">0/0 kişi oy verdi</p>
+          </div>
+          <button id="m-btn-finalize" class="btn btn-primary">🏆 Sonuçları Açıkla</button>
+        </div>
+        <div id="m-voting-grid" class="showcase-grid"></div>
+      </section>
+
+      <!-- RESULTS -->
+      <section id="m-results" class="m-card hidden">
+        <div class="row-between">
+          <div>
+            <h2>🏆 ŞAMPİYONLUK PODYUMU</h2>
+            <p id="m-podium-sub" class="muted"></p>
+          </div>
+          <button id="m-btn-play-again" class="btn btn-primary">🔄 Yeni Oyun Başlat</button>
+        </div>
+        <div id="m-results-grid" class="showcase-grid"></div>
+      </section>
+    </main>
+  </div>
+  <script src="/monitor.js"></script>
+</body>
+</html>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0f14" />
+  <title>Gacı Avı — Telefon Kontrolcü</title>
+  <link rel="stylesheet" href="/play.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Connection / Error Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Top Sticky Bar (hidden on Join screen) -->
+    <header id="top-bar" class="top-bar hidden">
+      <div class="top-player">
+        <span id="me-avatar" class="avatar-pill">🦊</span>
+        <div class="me-meta">
+          <span id="me-name" class="me-name">Oyuncu</span>
+          <span id="room-badge" class="room-badge">ODA: ----</span>
+        </div>
+      </div>
+      <div class="top-stats">
+        <div class="stat-chip budget-chip">
+          <span class="stat-label">Bütçe</span>
+          <strong id="me-budget">20₺</strong>
+        </div>
+        <div class="stat-chip slot-chip">
+          <span class="stat-label">Slot</span>
+          <strong id="me-slots">0/5</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- 1. JOIN VIEW -->
+    <main id="view-join" class="view view-center">
+      <div class="brand-hero">
+        <div class="brand-logo">🔨🎬</div>
+        <h1>GACI AVI</h1>
+        <p class="subtitle">TikTok Açık Arttırma Oyunu</p>
+      </div>
+
+      <form id="join-form" class="card join-card" autocomplete="off">
+        <div class="field">
+          <label for="input-name">Takma Adın</label>
+          <input
+            id="input-name"
+            type="text"
+            maxlength="18"
+            placeholder="Örn: İso, Mehmet..."
+            required
+            autocomplete="nickname"
+          />
+        </div>
+
+        <div class="field">
+          <label>Avatarını Seç</label>
+          <div id="avatar-picker" class="avatar-picker"></div>
+        </div>
+
+        <div class="room-pill-row">
+          <span id="join-room-label">Bağlanıyor...</span>
+          <span id="ws-status-dot" class="ws-dot"></span>
+        </div>
+
+        <button id="btn-join" type="submit" class="btn btn-primary btn-xl">
+          🚀 Oyuna Katıl
+        </button>
+      </form>
+    </main>
+
+    <!-- 2. LOBBY VIEW -->
+    <main id="view-lobby" class="view hidden">
+      <div class="card status-banner">
+        <div class="pulse-ring"></div>
+        <div>
+          <h2>Lobidesin!</h2>
+          <p id="lobby-subtitle">20₺ bütçe • 5 slot • Host oyunu başlatınca başlayacak</p>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="section-head">
+          <h3>Odadaki Oyuncular</h3>
+          <span id="lobby-player-count" class="badge">0 kişi</span>
+        </div>
+        <ul id="lobby-players" class="player-list"></ul>
+      </section>
+    </main>
+
+    <!-- 3. BROWSING VIEW -->
+    <main id="view-browsing" class="view hidden">
+      <div id="turn-banner" class="card turn-banner">
+        <span class="turn-eyebrow">SIRADAKİ İHALE BAŞLATAN</span>
+        <strong id="turn-owner-text">Yükleniyor...</strong>
+        <p id="turn-rule-hint" class="muted">Kimse teklif vermezse video 1₺'ye sıra sahibine gider.</p>
+      </div>
+
+      <div class="card info-card">
+        <p class="eyebrow">ORİJİNAL EKRANA BAK 👀</p>
+        <p class="lead">Ortak monitörde TikTok videoları geziliyor. Host bir videoda <strong>İhaleyi Başlat</strong> dediğinde telefonun titreyecek ve teklif butonları açılacak!</p>
+      </div>
+
+      <section class="card">
+        <div class="section-head">
+          <h3>Senin Kadron</h3>
+          <span id="browsing-slot-count" class="badge">0 / 5</span>
+        </div>
+        <div id="my-slots-grid" class="slots-grid"></div>
+      </section>
+    </main>
+
+    <!-- 4. AUCTION VIEW -->
+    <main id="view-auction" class="view hidden">
+      <!-- Video Preview + Timer -->
+      <section class="card auction-video-card">
+        <div class="auction-video-row">
+          <div id="auction-thumb-wrap" class="thumb-9x16">
+            <img id="auction-thumb" alt="Video önizleme" class="hidden" />
+            <div id="auction-thumb-fallback" class="thumb-fallback">🎬</div>
+          </div>
+          <div class="auction-meta">
+            <div class="round-pill">TUR <span id="auction-round">#1</span></div>
+            <div id="auction-author" class="video-author">@tiktok</div>
+            <p id="auction-caption" class="video-caption"></p>
+            <div id="auction-turn-callout" class="turn-callout"></div>
+          </div>
+        </div>
+
+        <div class="timer-block">
+          <div class="timer-top">
+            <span class="timer-label">KALAN SÜRE</span>
+            <div class="timer-right">
+              <span id="extend-pill" class="extend-pill hidden">+5 sn!</span>
+              <strong id="auction-timer-text" class="timer-digits">10.0 sn</strong>
+            </div>
+          </div>
+          <div class="timer-track">
+            <div id="auction-timer-bar" class="timer-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Current Highest Bid Hero -->
+      <section id="bid-hero" class="card bid-hero">
+        <span class="eyebrow">ŞU ANKİ EN YÜKSEK TEKLİF</span>
+        <div id="bid-hero-value" class="bid-hero-value">Teklif Yok</div>
+        <div id="bid-hero-sub" class="bid-hero-sub">1₺ ile açılış yapabilirsin!</div>
+      </section>
+
+      <!-- Outbid / Leader Alert -->
+      <div id="outbid-alert" class="alert-banner hidden"></div>
+
+      <!-- Bid Controls -->
+      <section id="bid-controls" class="card bid-controls">
+        <div class="quick-bids">
+          <button id="btn-bid-1" type="button" class="btn btn-bid">+1₺</button>
+          <button id="btn-bid-2" type="button" class="btn btn-bid">+2₺</button>
+          <button id="btn-bid-5" type="button" class="btn btn-bid">+5₺</button>
+        </div>
+
+        <div class="custom-bid-row">
+          <div class="stepper">
+            <button id="btn-step-minus" type="button" class="btn-step" aria-label="Azalt">−</button>
+            <span id="custom-bid-display" class="custom-bid-display">1₺</span>
+            <button id="btn-step-plus" type="button" class="btn-step" aria-label="Arttır">+</button>
+          </div>
+          <button id="btn-bid-custom" type="button" class="btn btn-primary btn-send-bid">
+            Teklif Ver
+          </button>
+          <button id="btn-bid-max" type="button" class="btn btn-gold btn-max-bid">
+            Max
+          </button>
+        </div>
+
+        <p id="bid-reserve-note" class="reserve-note"></p>
+      </section>
+
+      <!-- Compact Bid Feed -->
+      <section class="card feed-card">
+        <div class="section-head">
+          <h3>Teklif Geçmişi</h3>
+          <span id="auction-bid-count" class="badge">0 teklif</span>
+        </div>
+        <ul id="auction-feed" class="bid-feed"></ul>
+      </section>
+    </main>
+
+    <!-- 5. ROUND RESULT VIEW -->
+    <main id="view-result" class="view view-center hidden">
+      <div class="card result-card">
+        <div id="result-badge" class="result-badge">🏆 İHALE TAMAMLANDI</div>
+        <div id="result-thumb-wrap" class="thumb-9x16 thumb-lg">
+          <img id="result-thumb" alt="Kazanılan video" class="hidden" />
+          <div id="result-thumb-fallback" class="thumb-fallback">🎬</div>
+        </div>
+        <h2 id="result-winner-name" class="result-winner">Kazanan</h2>
+        <div id="result-price" class="result-price">5₺</div>
+        <p id="result-note" class="muted">Ortak monitördeki sonraki tur bekleniyor...</p>
+      </div>
+    </main>
+
+    <!-- 6. VOTING VIEW -->
+    <main id="view-voting" class="view hidden">
+      <div class="card status-banner voting-banner">
+        <div>
+          <h2>🗳️ Kadroları Oyla!</h2>
+          <p id="voting-subtitle">Diğer oyuncuların 5'li TikTok kadrolarına 1–10 arası puan ver.</p>
+        </div>
+      </div>
+
+      <div id="voting-list" class="voting-list"></div>
+
+      <div id="voting-footer" class="sticky-footer">
+        <button id="btn-submit-votes" type="button" class="btn btn-primary btn-xl" disabled>
+          🗳️ Oyları Gönder
+        </button>
+      </div>
+
+      <div id="voting-done-card" class="card status-banner hidden">
+        <div>
+          <h2>✅ Oyların Gönderildi!</h2>
+          <p id="voting-progress-text">Diğer oyuncuların oy vermesi bekleniyor...</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- 7. RESULTS / PODIUM VIEW -->
+    <main id="view-results" class="view hidden">
+      <div class="card podium-hero">
+        <div class="trophy">🏆</div>
+        <h2 id="podium-winner-title">Şampiyon</h2>
+        <p id="podium-winner-sub" class="muted"></p>
+      </div>
+
+      <div id="results-standings" class="standings-list"></div>
+    </main>
+  </div>
+
+  <script src="/play.js"></script>
+</body>
+</html>
