@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import WebSocket from 'ws';
 
 import { GameRoom } from '../server/gameEngine.js';
 import { createCoordinator } from '../server/coordinator.js';
 import { createGameServer } from '../server/index.js';
-import { resetMemorySnapshot } from '../server/supabaseStore.js';
+import {
+  isSupabaseConfigured,
+  isVercelWithoutSupabase,
+  resetMemorySnapshot
+} from '../server/supabaseStore.js';
 
 function makeManualClock(start = 1_000_000) {
   let now = start;
@@ -434,5 +439,94 @@ test('7. End-to-end HTTP + SSE server test via Vercel api/*.js handlers (Host & 
     await srv.close();
     if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
     if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
+});
+
+test('8. Backward-compatible /ws bridge and Vercel/Supabase env diagnostics', async () => {
+  resetMemorySnapshot();
+  const savedEnv = {
+    VERCEL: process.env.VERCEL,
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+
+  try {
+    delete process.env.SUPABASE_URL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.SUPABASE_SECRET_KEY;
+    process.env.VERCEL = '1';
+    assert.equal(isSupabaseConfigured(), false);
+    assert.equal(isVercelWithoutSupabase(), true);
+
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.SUPABASE_SECRET_KEY = 'secret_key_test';
+    assert.equal(isSupabaseConfigured(), true);
+    assert.equal(isVercelWithoutSupabase(), false);
+
+    delete process.env.VERCEL;
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    delete process.env.SUPABASE_SECRET_KEY;
+
+    const coord = createCoordinator({ useStore: false });
+    const srv = await createGameServer({
+      port: 0,
+      lanIp: '127.0.0.1',
+      loadEnv: false,
+      useStore: false,
+      coordinator: coord
+    });
+
+    try {
+      const connectWs = (role) =>
+        new Promise((resolve, reject) => {
+          const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws?role=${role}`);
+          const inbox = [];
+          ws.on('message', (raw) => inbox.push(JSON.parse(String(raw))));
+          ws.once('open', () => resolve({ ws, inbox }));
+          ws.once('error', reject);
+        });
+
+      const waitWs = (inbox, pred) =>
+        new Promise((resolve, reject) => {
+          const t0 = Date.now();
+          const check = () => {
+            const hit = inbox.find(pred);
+            if (hit) return resolve(hit);
+            if (Date.now() - t0 > 3000) return reject(new Error('WS timeout'));
+            setTimeout(check, 20);
+          };
+          check();
+        });
+
+      const host = await connectWs('host');
+      const player = await connectWs('player');
+      await waitWs(host.inbox, (m) => m.type === 'state');
+
+      player.ws.send(JSON.stringify({ type: 'join', name: 'Deniz', avatar: '🦁' }));
+      await waitWs(player.inbox, (m) => m.type === 'joined');
+
+      host.ws.send(JSON.stringify({ type: 'start_game' }));
+      await waitWs(player.inbox, (m) => m.type === 'state' && m.state?.phase === 'BROWSING');
+
+      host.ws.send(JSON.stringify({ type: 'start_auction', video: { id: 'ws_v1', author: '@ws' } }));
+      await waitWs(player.inbox, (m) => m.type === 'state' && m.state?.phase === 'AUCTION');
+
+      player.ws.send(JSON.stringify({ type: 'place_bid', amount: 2 }));
+      const bidState = await waitWs(host.inbox, (m) => m.type === 'state' && m.state?.auction?.currentBid === 2);
+      assert.equal(bidState.state.auction.currentBid, 2);
+
+      host.ws.close();
+      player.ws.close();
+    } finally {
+      await srv.close();
+    }
+  } finally {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

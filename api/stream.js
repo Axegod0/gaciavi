@@ -1,8 +1,10 @@
 import { deriveBaseUrl, getCoordinator } from '../server/coordinator.js';
 import { corsHeaders, jsonResponse, optionsResponse } from '../server/httpCors.js';
+import { isVercelWithoutSupabase } from '../server/supabaseStore.js';
 
 const MAX_STREAM_MS = 260_000;
 const HEARTBEAT_MS = 15_000;
+const SYNC_POLL_MS = 2_000;
 
 export function OPTIONS() {
   return optionsResponse();
@@ -24,6 +26,8 @@ export async function GET(request) {
       start(controller) {
         let closed = false;
         let lastVersion = initial.state.version;
+        let lastCode = initial.state.code;
+        let syncing = false;
 
         const enqueueRaw = (chunk) => {
           if (closed) return;
@@ -50,16 +54,48 @@ export async function GET(request) {
             sendFrame({ type: 'event', event: ev.event, payload: ev.payload });
           }
           const currentVersion = coord.room.version;
-          if (currentVersion !== lastVersion || events.length === 0) {
+          const currentCode = coord.room.code;
+          if (currentVersion !== lastVersion || currentCode !== lastCode || events.length === 0) {
             lastVersion = currentVersion;
+            lastCode = currentCode;
             const joinInfo = await coord.getJoinInfo(baseUrl);
+            const publicState = coord.room.getPublicState(playerId);
+            publicState.missingCloudEnv = isVercelWithoutSupabase();
             sendFrame({
               type: 'state',
-              state: coord.room.getPublicState(playerId),
+              state: publicState,
               joinInfo
             });
           }
         });
+
+        const syncTimer = setInterval(async () => {
+          if (closed || syncing) return;
+          syncing = true;
+          try {
+            const snap = await coord.getStateSnapshot({
+              playerId,
+              baseUrl,
+              forceHydrate: true
+            });
+            if (
+              !closed &&
+              (snap.state.code !== lastCode || snap.state.version !== lastVersion)
+            ) {
+              lastCode = snap.state.code;
+              lastVersion = snap.state.version;
+              sendFrame({
+                type: 'state',
+                state: snap.state,
+                joinInfo: snap.joinInfo
+              });
+            }
+          } catch {
+            // ignore transient sync error
+          } finally {
+            syncing = false;
+          }
+        }, SYNC_POLL_MS);
 
         const heartbeatTimer = setInterval(() => {
           enqueueRaw(': ping\n\n');
@@ -84,6 +120,7 @@ export async function GET(request) {
         cleanup = () => {
           if (closed) return;
           closed = true;
+          clearInterval(syncTimer);
           clearInterval(heartbeatTimer);
           clearTimeout(maxLifeTimer);
           unsubscribe();

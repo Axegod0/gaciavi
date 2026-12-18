@@ -204,7 +204,10 @@
       if (joinInfo?.qrDataUrl) els.qrImg.src = joinInfo.qrDataUrl;
       if (joinInfo?.joinUrl) els.joinUrl.textContent = joinInfo.joinUrl;
 
-      if (joinInfo?.mode === 'supabase-cloud' || joinInfo?.isPublic) {
+      if (joinInfo?.missingCloudEnv || state.missingCloudEnv) {
+        els.netBadge.textContent = '⚠️ Vercel Supabase Ayarı Eksik (Redeploy Gerekli)';
+        els.netBadge.className = 'pill pill-red';
+      } else if (joinInfo?.mode === 'supabase-cloud' || joinInfo?.isPublic) {
         els.netBadge.textContent = '☁️ Bulut Sunucu Aktif (4G / Her İnternetten Giriş)';
         els.netBadge.className = 'pill pill-green';
       } else {

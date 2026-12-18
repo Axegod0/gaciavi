@@ -90,6 +90,7 @@
   let lastExtensionAt = null;
   let toastTimer = null;
   let rejoinAttempted = false;
+  let warnedMissingEnv = false;
   let expiredSentRound = null;
   let voteDraft = {};
   let lastVotingRoundKey = '';
@@ -164,6 +165,10 @@
     }
     if (!state || nextState.version === undefined || state.code !== nextState.code || nextState.version >= (state.version || 0)) {
       state = nextState;
+    }
+    if (state.missingCloudEnv && !warnedMissingEnv) {
+      warnedMissingEnv = true;
+      showToast('⚠️ Vercel üzerinde SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ayarlanmamış (Redeploy gerekli)!');
     }
     if (state.phase !== 'AUCTION') {
       expiredSentRound = null;

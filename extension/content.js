@@ -517,17 +517,7 @@
         if (msg.serverUrl && shadow.activeElement !== els.inputServerUrl) {
           els.inputServerUrl.value = msg.serverUrl;
         }
-        if (!isConnected) {
-          els.hudError.textContent =
-            'Sunucuya bağlanılamadı. Vercel adresini (https://....vercel.app) aşağıya girin veya yerelde "npm start" çalıştırın.';
-          els.hudError.classList.remove('hidden');
-          els.secSettings.classList.remove('hidden');
-        } else {
-          els.hudError.classList.add('hidden');
-          if (!settingsOpen) {
-            els.secSettings.classList.add('hidden');
-          }
-        }
+        updateHudError();
         return;
       }
 
@@ -576,6 +566,24 @@
     });
   }
 
+  function updateHudError() {
+    if (!isConnected) {
+      els.hudError.textContent =
+        'Sunucuya bağlanılamadı. Vercel adresini (https://gaciavi.vercel.app) aşağıya girin veya yerelde "npm start" çalıştırın.';
+      els.hudError.classList.remove('hidden');
+      els.secSettings.classList.remove('hidden');
+    } else if (joinInfo?.missingCloudEnv || state?.missingCloudEnv) {
+      els.hudError.textContent =
+        '⚠️ Vercel ortam değişkenleri eksik! Vercel → Settings → Environment Variables kısmına SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ekleyip Redeploy yapın.';
+      els.hudError.classList.remove('hidden');
+    } else {
+      els.hudError.classList.add('hidden');
+      if (!settingsOpen) {
+        els.secSettings.classList.add('hidden');
+      }
+    }
+  }
+
   function handleEvent(event, payload) {
     if (event === 'auction_start') {
       playStartBell();
@@ -605,6 +613,7 @@
 
   function render() {
     if (!state) return;
+    updateHudError();
     els.roomTag.textContent = state.code;
 
     els.secLobby.classList.add('hidden');

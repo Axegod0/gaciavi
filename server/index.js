@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import express from 'express';
+import { WebSocketServer, WebSocket } from 'ws';
 
 import * as infoHandler from '../api/info.js';
 import * as stateHandler from '../api/state.js';
@@ -152,6 +153,102 @@ export async function createGameServer(options = {}) {
   mountWebHandler(app, '/api/stream', streamHandler, getPortAndIp);
 
   const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wsClients = new Set();
+
+  function sendWsJson(ws, payload) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }
+
+  wss.on('connection', async (ws, req) => {
+    const reqUrl = new URL(req.url || '/ws', `http://${req.headers.host || 'localhost'}`);
+    const role = reqUrl.searchParams.get('role') === 'host' ? 'host' : 'player';
+    ws._role = role;
+    ws._playerId = null;
+    wsClients.add(ws);
+
+    const getBase = () => `http://${lanIp}:${actualPort}`;
+    const snap = await coordinator.getStateSnapshot({ playerId: ws._playerId, baseUrl: getBase() });
+    sendWsJson(ws, { type: 'state', state: snap.state, joinInfo: snap.joinInfo });
+
+    const unsubscribe = coordinator.addStreamSubscriber(async ({ events = [] } = {}) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      for (const ev of events) {
+        sendWsJson(ws, { type: 'event', event: ev.event, payload: ev.payload });
+      }
+      const joinInfo = await coordinator.getJoinInfo(getBase());
+      sendWsJson(ws, {
+        type: 'state',
+        state: coordinator.room.getPublicState(ws._playerId),
+        joinInfo
+      });
+    });
+
+    ws.on('message', async (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        sendWsJson(ws, { type: 'error', error: 'Geçersiz JSON mesajı.' });
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'ping') {
+        sendWsJson(ws, { type: 'pong', serverTime: Date.now() });
+        return;
+      }
+
+      if (msg.type === 'join' || msg.type === 'rejoin') {
+        const res = await coordinator.performAction(
+          { ...msg, role: 'player' },
+          { baseUrl: getBase() }
+        );
+        if (!res.ok || !res.joined) {
+          sendWsJson(ws, {
+            type: 'error',
+            action: msg.type,
+            code: res.code || (msg.type === 'rejoin' ? 'REJOIN_FAILED' : 'JOIN_FAILED'),
+            error: res.error
+          });
+          return;
+        }
+        ws._playerId = res.joined.player.id;
+        sendWsJson(ws, {
+          type: 'joined',
+          player: res.joined.player,
+          reconnected: res.joined.reconnected,
+          roomCode: res.joined.roomCode
+        });
+        sendWsJson(ws, {
+          type: 'state',
+          state: res.state,
+          joinInfo: res.joinInfo
+        });
+        return;
+      }
+
+      const res = await coordinator.performAction(
+        {
+          ...msg,
+          role: ws._role,
+          playerId: ws._role === 'host' ? undefined : (msg.playerId || ws._playerId),
+          targetPlayerId: ws._role === 'host' ? msg.playerId : undefined
+        },
+        { baseUrl: getBase() }
+      );
+      if (!res.ok) {
+        sendWsJson(ws, { type: 'error', action: msg.type, error: res.error });
+      }
+    });
+
+    ws.on('close', () => {
+      wsClients.delete(ws);
+      unsubscribe();
+    });
+  });
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
@@ -166,6 +263,15 @@ export async function createGameServer(options = {}) {
   await coordinator.getStateSnapshot({ baseUrl: localBaseUrl });
 
   async function close() {
+    for (const ws of wsClients) {
+      try {
+        ws.terminate();
+      } catch {
+        // ignore
+      }
+    }
+    wsClients.clear();
+    await new Promise((resolve) => wss.close(() => resolve()));
     coordinator.destroy();
     resetCoordinator();
     await new Promise((resolve) => server.close(() => resolve()));

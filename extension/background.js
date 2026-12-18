@@ -1,4 +1,4 @@
-const DEFAULT_SERVER_URL = 'http://localhost:3456';
+const DEFAULT_SERVER_URL = 'https://gaciavi.vercel.app';
 
 let serverUrl = DEFAULT_SERVER_URL;
 let connected = false;
@@ -183,9 +183,17 @@ async function sendHostAction(payload) {
 }
 
 function initStorageAndConnect() {
-  chrome.storage.local.get(['serverUrl'], (res) => {
-    if (res && typeof res.serverUrl === 'string' && res.serverUrl.trim()) {
+  chrome.storage.local.get(['serverUrl', 'migratedDefaultVercelV1'], (res) => {
+    if (!res?.migratedDefaultVercelV1 && (!res?.serverUrl || res.serverUrl === 'http://localhost:3456')) {
+      serverUrl = DEFAULT_SERVER_URL;
+      chrome.storage.local.set({ serverUrl, migratedDefaultVercelV1: true });
+    } else if (res && typeof res.serverUrl === 'string' && res.serverUrl.trim()) {
       serverUrl = normalizeServerUrl(res.serverUrl);
+      if (!res.migratedDefaultVercelV1) {
+        chrome.storage.local.set({ migratedDefaultVercelV1: true });
+      }
+    } else {
+      chrome.storage.local.set({ migratedDefaultVercelV1: true });
     }
     void connectStream();
   });

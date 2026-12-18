@@ -11,13 +11,30 @@ let cachedKeySignature = '';
 let bucketsInitPromise = null;
 let memorySnapshot = null;
 
+export function getSupabaseUrl() {
+  return (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+}
+
+export function getSupabaseServiceKey() {
+  return (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_KEY ||
+    ''
+  ).trim();
+}
+
 export function isSupabaseConfigured() {
-  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(getSupabaseUrl() && getSupabaseServiceKey());
+}
+
+export function isVercelWithoutSupabase() {
+  return Boolean(process.env.VERCEL) && !isSupabaseConfigured();
 }
 
 export function getSupabaseAdmin() {
-  const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const url = getSupabaseUrl();
+  const key = getSupabaseServiceKey();
   if (!url || !key) return null;
 
   const sig = `${url}|${key.slice(0, 12)}`;
@@ -175,8 +192,8 @@ export function resetMemorySnapshot() {
 }
 
 export async function broadcastRealtimeUpdate(payload) {
-  const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const url = getSupabaseUrl();
+  const key = getSupabaseServiceKey();
   if (!url || !key) return false;
 
   try {

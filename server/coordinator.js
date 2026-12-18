@@ -4,6 +4,7 @@ import { getLanIp } from './network.js';
 import {
   broadcastRealtimeUpdate,
   isSupabaseConfigured,
+  isVercelWithoutSupabase,
   loadRoomSnapshot,
   saveRoomSnapshot,
   subscribeRealtimeUpdates,
@@ -129,6 +130,7 @@ export function createCoordinator(options = {}) {
       publicBaseUrl: cleanBase,
       isPublic: cleanBase.startsWith('https://'),
       mode: isSupabaseConfigured() ? 'supabase-cloud' : 'local',
+      missingCloudEnv: isVercelWithoutSupabase(),
       qrDataUrl
     };
   }
@@ -140,7 +142,7 @@ export function createCoordinator(options = {}) {
     }
 
     const now = Date.now();
-    if (hydrated && !force && now - lastLoadedAt < 1200) {
+    if (hydrated && !force && now - lastLoadedAt < 400) {
       return;
     }
 
@@ -157,9 +159,9 @@ export function createCoordinator(options = {}) {
     hydrated = true;
   }
 
-  async function getStateSnapshot({ playerId = null, baseUrl } = {}) {
+  async function getStateSnapshot({ playerId = null, baseUrl, forceHydrate = false } = {}) {
     return withLock(async () => {
-      await ensureHydrated(false);
+      await ensureHydrated(forceHydrate);
       inAction = true;
       pendingEvents = [];
       stateChangedInAction = false;
@@ -183,8 +185,10 @@ export function createCoordinator(options = {}) {
           notifyLocalSubscribers(events);
         }
 
+        const publicState = room.getPublicState(playerId);
+        publicState.missingCloudEnv = isVercelWithoutSupabase();
         return {
-          state: room.getPublicState(playerId),
+          state: publicState,
           joinInfo: await getJoinInfo(baseUrl)
         };
       } finally {
@@ -312,12 +316,14 @@ export function createCoordinator(options = {}) {
         }
 
         const joinInfo = await getJoinInfo(baseUrl);
+        const publicState = room.getPublicState(activePlayerId);
+        publicState.missingCloudEnv = isVercelWithoutSupabase();
         return {
           ok: Boolean(actionResult?.ok),
           error: actionResult?.error || null,
           code: actionResult?.code || null,
           joined: joinedMeta,
-          state: room.getPublicState(activePlayerId),
+          state: publicState,
           joinInfo,
           events
         };
