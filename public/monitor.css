@@ -168,19 +168,43 @@ body {
   font-size: 11px;
   overflow: hidden;
   position: relative;
+  text-decoration: none;
+  color: var(--muted);
 }
 .mini-slot.filled { border-style: solid; border-color: rgba(37, 244, 238, 0.5); }
+a.mini-slot.filled:hover { border-color: var(--gold); }
 .mini-slot img { width: 100%; height: 100%; object-fit: cover; }
-.mini-slot span {
+.mini-slot-link-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--cyan);
+  font-size: 9px;
+  font-weight: 900;
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.mini-slot-footer {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
-  background: rgba(0, 0, 0, 0.78);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.88));
   color: var(--gold);
   font-size: 10px;
   font-weight: 800;
   text-align: center;
+  padding: 10px 2px 3px;
+  display: flex;
+  flex-direction: column;
+}
+.mini-slot-author {
+  color: #e2e8f0;
+  font-size: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .showcase-grid {

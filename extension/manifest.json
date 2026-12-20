@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Gacı Avı — TikTok Açık Arttırma",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Ortak monitörde TikTok izlerken telefonlardan canlı açık arttırma ve kadro oylama oyunu.",
   "permissions": [
     "storage",
     "tabs"
   ],
   "host_permissions": [
+    "<all_urls>",
     "https://*.tiktok.com/*",
     "https://*.vercel.app/*",
     "https://*.supabase.co/*",

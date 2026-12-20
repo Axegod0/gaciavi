@@ -6,6 +6,7 @@ import { GameRoom } from '../server/gameEngine.js';
 import { createCoordinator } from '../server/coordinator.js';
 import { createGameServer } from '../server/index.js';
 import {
+  enrichTikTokVideoMeta,
   isSupabaseConfigured,
   isVercelWithoutSupabase,
   resetMemorySnapshot
@@ -528,5 +529,52 @@ test('8. Backward-compatible /ws bridge and Vercel/Supabase env diagnostics', as
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+  }
+});
+
+test('9. enrichTikTokVideoMeta upgrades /@_/video/<id> via oEmbed and fails safely on errors', async () => {
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  try {
+    const rawMeta = {
+      id: '7523073662925278494',
+      author: '@tiktok',
+      caption: '',
+      videoUrl: 'https://www.tiktok.com/@_/video/7523073662925278494',
+      thumbnail: null
+    };
+
+    const enriched = await enrichTikTokVideoMeta(rawMeta, {
+      fetchFn: async () => ({
+        ok: true,
+        async json() {
+          return {
+            author_unique_id: 'harika_icerik',
+            title: 'Efsane TikTok videosu',
+            thumbnail_url: 'https://p16-sign.tiktokcdn.com/cover.jpg'
+          };
+        }
+      })
+    });
+
+    assert.equal(enriched.author, '@harika_icerik');
+    assert.equal(enriched.caption, 'Efsane TikTok videosu');
+    assert.equal(enriched.videoUrl, 'https://www.tiktok.com/@harika_icerik/video/7523073662925278494');
+    assert.equal(enriched.thumbnail, 'https://p16-sign.tiktokcdn.com/cover.jpg');
+
+    // Fails gracefully without throwing when oEmbed throws
+    const fallback = await enrichTikTokVideoMeta(rawMeta, {
+      fetchFn: async () => {
+        throw new Error('Network down');
+      }
+    });
+    assert.equal(fallback.videoUrl, rawMeta.videoUrl);
+    assert.equal(fallback.author, '@tiktok');
+  } finally {
+    if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
+    if (prevKey !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
   }
 });

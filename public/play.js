@@ -66,6 +66,8 @@
     resultThumbFallback: document.getElementById('result-thumb-fallback'),
     resultWinnerName: document.getElementById('result-winner-name'),
     resultPrice: document.getElementById('result-price'),
+    resultVideoAuthor: document.getElementById('result-video-author'),
+    resultVideoLink: document.getElementById('result-video-link'),
     resultNote: document.getElementById('result-note'),
 
     votingList: document.getElementById('voting-list'),
@@ -329,28 +331,49 @@
     container.innerHTML = '';
     for (let i = 0; i < totalSlots; i += 1) {
       const slot = slots[i];
-      const div = document.createElement('div');
-      div.className = 'slot-tile' + (slot ? ' filled' : '');
+      const hasLink = Boolean(slot?.video?.videoUrl);
+      const el = document.createElement(hasLink ? 'a' : 'div');
+      el.className = 'slot-tile' + (slot ? ' filled' : '');
+      if (hasLink) {
+        el.href = slot.video.videoUrl;
+        el.target = '_blank';
+        el.rel = 'noopener noreferrer';
+        el.title = `${slot.video.author || ''} (${slot.price}₺) — TikTok'ta aç`;
+      }
       if (slot) {
         if (slot.video?.thumbnail) {
           const img = document.createElement('img');
           img.src = slot.video.thumbnail;
           img.alt = slot.video.author || 'Video';
-          div.appendChild(img);
+          el.appendChild(img);
         } else {
           const fb = document.createElement('span');
           fb.textContent = '🎬';
           fb.style.fontSize = '22px';
-          div.appendChild(fb);
+          el.appendChild(fb);
+        }
+        if (hasLink) {
+          const badge = document.createElement('span');
+          badge.className = 'tile-link-badge';
+          badge.textContent = '↗';
+          el.appendChild(badge);
         }
         const foot = document.createElement('div');
         foot.className = 'slot-tile-footer';
-        foot.textContent = `${slot.price}₺`;
-        div.appendChild(foot);
+        const priceEl = document.createElement('span');
+        priceEl.textContent = `${slot.price}₺`;
+        foot.appendChild(priceEl);
+        if (slot.video?.author) {
+          const authorEl = document.createElement('span');
+          authorEl.className = 'slot-tile-author';
+          authorEl.textContent = slot.video.author;
+          foot.appendChild(authorEl);
+        }
+        el.appendChild(foot);
       } else {
-        div.textContent = `#${i + 1}`;
+        el.textContent = `#${i + 1}`;
       }
-      container.appendChild(div);
+      container.appendChild(el);
     }
   }
 
@@ -568,6 +591,13 @@
         : '🏆 İHALE SONUCU';
     els.resultWinnerName.textContent = `${r.winnerAvatar} ${r.winnerName}`;
     els.resultPrice.textContent = `${r.price}₺`;
+    els.resultVideoAuthor.textContent = r.video?.author || '';
+    if (r.video?.videoUrl) {
+      els.resultVideoLink.href = r.video.videoUrl;
+      els.resultVideoLink.classList.remove('hidden');
+    } else {
+      els.resultVideoLink.classList.add('hidden');
+    }
     els.resultNote.textContent = r.allFilled
       ? 'Tüm slotlar doldu! Az sonra oylama başlıyor...'
       : 'Ortak monitördeki sonraki video bekleniyor...';

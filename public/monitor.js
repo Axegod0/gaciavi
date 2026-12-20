@@ -169,18 +169,41 @@
     wrap.className = 'mini-slots';
     for (let i = 0; i < total; i += 1) {
       const s = slots[i];
-      const d = document.createElement('div');
+      const hasLink = Boolean(s?.video?.videoUrl);
+      const d = document.createElement(hasLink ? 'a' : 'div');
       d.className = 'mini-slot' + (s ? ' filled' : '');
+      if (hasLink) {
+        d.href = s.video.videoUrl;
+        d.target = '_blank';
+        d.rel = 'noopener noreferrer';
+        d.title = `${s.video.author || ''} (${s.price}₺) — TikTok'ta aç`;
+      }
       if (s) {
         if (s.video?.thumbnail) {
           const img = document.createElement('img');
           img.src = s.video.thumbnail;
+          img.alt = s.video.author || 'Video';
           d.appendChild(img);
         } else {
           d.textContent = '🎬';
         }
-        const tag = document.createElement('span');
-        tag.textContent = `${s.price}₺`;
+        if (hasLink) {
+          const badge = document.createElement('span');
+          badge.className = 'mini-slot-link-badge';
+          badge.textContent = '↗';
+          d.appendChild(badge);
+        }
+        const tag = document.createElement('div');
+        tag.className = 'mini-slot-footer';
+        const pr = document.createElement('span');
+        pr.textContent = `${s.price}₺`;
+        tag.appendChild(pr);
+        if (s.video?.author) {
+          const au = document.createElement('span');
+          au.className = 'mini-slot-author';
+          au.textContent = s.video.author;
+          tag.appendChild(au);
+        }
         d.appendChild(tag);
       } else {
         d.textContent = i + 1;

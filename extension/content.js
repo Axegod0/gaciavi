@@ -146,6 +146,13 @@
             <div id="res-eyebrow" class="eyebrow">İHALE SONUCU</div>
             <div id="res-winner" style="font-size:20px;font-weight:900;color:#ffd166;">-</div>
             <div id="res-price" style="font-size:24px;font-weight:900;color:#25f4ee;margin:4px 0;">1₺</div>
+            <div class="result-video-row">
+              <img id="res-thumb" class="result-mini-thumb hidden" alt="Kazanılan video" />
+              <div style="text-align:left;min-width:0;">
+                <div id="res-author" style="font-size:12px;font-weight:800;color:#e2e8f0;"></div>
+                <a id="res-link" class="btn-link-video hidden" target="_blank" rel="noopener noreferrer">🔗 Videoyu Aç ↗</a>
+              </div>
+            </div>
             <div class="btn-row" style="margin-top:8px;">
               <button id="btn-next-turn" class="btn btn-primary">➡️ Sonraki Tur</button>
             </div>
@@ -242,6 +249,9 @@
     resEyebrow: q('res-eyebrow'),
     resWinner: q('res-winner'),
     resPrice: q('res-price'),
+    resThumb: q('res-thumb'),
+    resAuthor: q('res-author'),
+    resLink: q('res-link'),
     btnNextTurn: q('btn-next-turn'),
 
     secRoster: q('sec-roster'),
@@ -363,70 +373,193 @@
   }
 
   // --- TikTok Active Video & Thumbnail Extractor ---
-  function findActiveVideoElement() {
-    const videos = Array.from(document.querySelectorAll('video'));
-    if (videos.length === 0) return null;
-
-    const playing = videos.find((v) => !v.paused && !v.ended && v.readyState >= 2);
-    if (playing) return playing;
-
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    let best = null;
-    let bestArea = 0;
-
-    for (const v of videos) {
-      const r = v.getBoundingClientRect();
-      const ix = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
-      const iy = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
-      const area = ix * iy;
-      if (area > bestArea) {
-        bestArea = area;
-        best = v;
-      }
-    }
-    return best;
+  function getViewportIntersectionArea(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 80 || r.height < 80) return { area: 0, rect: r };
+    const ix = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
+    const iy = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+    return { area: ix * iy, rect: r };
   }
 
-  function findContainerMetadata(videoEl) {
-    let root = videoEl ? videoEl.parentElement : document.body;
-    for (let i = 0; i < 8 && root && root.parentElement; i += 1) {
+  function findEnclosingCard(el) {
+    if (!el) return document.body;
+    const selector = [
+      'article',
+      '[data-e2e="recommend-list-item-container"]',
+      '[data-e2e="feed-item"]',
+      '[data-e2e="browse-video"]',
+      '[data-e2e="detail-video"]',
+      '[class*="DivItemContainer"]',
+      '[class*="ItemContainer"]',
+      '[class*="DivContentContainer"]'
+    ].join(', ');
+
+    const matched = el.closest(selector);
+    if (matched && matched !== document.body && matched !== document.documentElement) {
+      return matched;
+    }
+
+    let node = el.parentElement;
+    for (let i = 0; i < 24 && node && node !== document.body && node !== document.documentElement; i += 1) {
       if (
-        root.querySelector('[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], [data-e2e="video-desc"]')
+        node.querySelector(
+          '[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], [data-e2e="author-title"], a[href*="/video/"], a[href*="/photo/"]'
+        )
       ) {
-        break;
+        return node;
       }
-      root = root.parentElement;
+      node = node.parentElement;
     }
-    const scope = root || document;
 
-    const authorEl =
-      scope.querySelector('[data-e2e="video-author-uniqueid"]') ||
-      scope.querySelector('[data-e2e="browse-username"]') ||
-      scope.querySelector('a[href*="/@"]');
-    let author = authorEl ? authorEl.textContent.trim() : '';
-    if (!author && authorEl && authorEl.getAttribute('href')) {
-      const m = authorEl.getAttribute('href').match(/\/@([^/?]+)/);
-      if (m) author = m[1];
+    return document.body;
+  }
+
+  function findActiveMediaAndContainer() {
+    const videos = Array.from(document.querySelectorAll('video'));
+    let bestVideo = null;
+    let bestScore = 0;
+
+    for (const v of videos) {
+      const { area } = getViewportIntersectionArea(v);
+      if (area <= 0) continue;
+      const isPlaying = !v.paused && !v.ended && v.readyState >= 2;
+      const score = isPlaying ? area * 1.15 : area;
+      if (score > bestScore) {
+        bestScore = score;
+        bestVideo = v;
+      }
     }
+
+    if (bestVideo) {
+      return { mediaEl: bestVideo, container: findEnclosingCard(bestVideo) };
+    }
+
+    // Fallback for photo carousel posts (no visible <video>)
+    const cards = Array.from(
+      document.querySelectorAll('article, [data-e2e="recommend-list-item-container"]')
+    );
+    let bestCard = null;
+    let bestCardArea = 0;
+    for (const card of cards) {
+      const { area } = getViewportIntersectionArea(card);
+      if (area > bestCardArea) {
+        bestCardArea = area;
+        bestCard = card;
+      }
+    }
+
+    if (bestCard) {
+      const imgs = Array.from(bestCard.querySelectorAll('img'));
+      let bestImg = null;
+      let bestImgArea = 0;
+      for (const img of imgs) {
+        const { area } = getViewportIntersectionArea(img);
+        if (area > bestImgArea) {
+          bestImgArea = area;
+          bestImg = img;
+        }
+      }
+      return { mediaEl: bestImg || bestCard, container: bestCard };
+    }
+
+    return { mediaEl: null, container: document.body };
+  }
+
+  function extractCleanUrl(rawHref) {
+    try {
+      const u = new URL(rawHref, location.origin);
+      return `${u.origin}${u.pathname}`;
+    } catch {
+      return '';
+    }
+  }
+
+  function findContainerMetadata(mediaEl, container) {
+    const scope = container || document;
+
+    // 1. Extract 15-22 digit TikTok video ID
+    let videoId = '';
+    const wrapperEl =
+      mediaEl?.closest?.('[id*="xgwrapper"]') ||
+      scope.querySelector?.('[id*="xgwrapper"]');
+    if (wrapperEl?.id) {
+      const m = wrapperEl.id.match(/(\d{15,22})/);
+      if (m) videoId = m[1];
+    }
+
+    const mediaLinkEl = scope.querySelector?.('a[href*="/video/"], a[href*="/photo/"]');
+    if (!videoId && mediaLinkEl?.href) {
+      const m = mediaLinkEl.href.match(/\/(?:video|photo)\/(\d{15,22})/);
+      if (m) videoId = m[1];
+    }
+
+    if (!videoId) {
+      const attrEl =
+        scope.closest?.('[data-item-id], [data-video-id]') ||
+        scope.querySelector?.('[data-item-id], [data-video-id]');
+      const attrVal = attrEl?.getAttribute('data-item-id') || attrEl?.getAttribute('data-video-id') || '';
+      const m = attrVal.match(/(\d{15,22})/);
+      if (m) videoId = m[1];
+    }
+
+    if (!videoId) {
+      const mPath = location.pathname.match(/\/(?:video|photo)\/(\d{15,22})/);
+      if (mPath) videoId = mPath[1];
+    }
+
+    // 2. Extract author handle
+    let author = '';
+    const authorEl = scope.querySelector?.(
+      '[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], [data-e2e="author-title"], [data-e2e="search-card-user-unique-id"]'
+    );
+    if (authorEl) {
+      const txt = authorEl.textContent.trim().replace(/^@/, '').split(/\s+/)[0];
+      if (txt && txt.length <= 40) author = txt;
+    }
+
+    if (!author && scope.querySelectorAll) {
+      const authorLinks = Array.from(scope.querySelectorAll('a[href*="/@"]'));
+      for (const a of authorLinks) {
+        if (a.closest('nav, [data-e2e="nav-profile"]')) continue;
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/\/@([^/?#]+)/);
+        if (m && m[1] && m[1] !== '_') {
+          author = m[1];
+          break;
+        }
+      }
+    }
+
     if (!author) {
-      const mUrl = location.pathname.match(/\/@([^/?]+)/);
-      if (mUrl) author = mUrl[1];
+      const mUrl = location.pathname.match(/\/@([^/?#]+)/);
+      if (mUrl && mUrl[1] && mUrl[1] !== '_') author = mUrl[1];
     }
 
-    const descEl =
-      scope.querySelector('[data-e2e="video-desc"]') ||
-      scope.querySelector('[data-e2e="browse-video-desc"]');
+    const cleanAuthor = author.replace(/^@/, '').trim();
+
+    // 3. Extract caption
+    const descEl = scope.querySelector?.(
+      '[data-e2e="video-desc"], [data-e2e="browse-video-desc"], [data-e2e="new-desc-span"]'
+    );
     const caption = descEl ? descEl.textContent.trim().slice(0, 140) : '';
 
-    const linkEl = scope.querySelector('a[href*="/video/"]');
-    const videoUrl = linkEl ? linkEl.href : location.href;
-    const idMatch = videoUrl.match(/\/video\/(\d+)/);
-    const id = idMatch ? idMatch[1] : `tt_${Date.now()}`;
+    // 4. Build direct clickable videoUrl (never save bare homepage!)
+    let videoUrl = '';
+    if (mediaLinkEl?.href) {
+      videoUrl = extractCleanUrl(mediaLinkEl.href);
+    } else if (videoId && cleanAuthor) {
+      videoUrl = `https://www.tiktok.com/@${cleanAuthor}/video/${videoId}`;
+    } else if (videoId) {
+      videoUrl = `https://www.tiktok.com/@_/video/${videoId}`;
+    } else if (/\/(?:video|photo)\//.test(location.pathname)) {
+      videoUrl = `${location.origin}${location.pathname}`;
+    } else if (cleanAuthor) {
+      videoUrl = `https://www.tiktok.com/@${cleanAuthor}`;
+    }
 
     return {
-      id,
-      author: author || 'tiktok',
+      id: videoId || `tt_${Date.now()}`,
+      author: cleanAuthor || 'tiktok',
       caption,
       videoUrl
     };
@@ -439,20 +572,20 @@
         try {
           const scaleX = img.naturalWidth / window.innerWidth;
           const scaleY = img.naturalHeight / window.innerHeight;
-          const sx = Math.max(0, Math.round(rect.left * scaleX));
-          const sy = Math.max(0, Math.round(rect.top * scaleY));
-          const sw = Math.max(10, Math.round(rect.width * scaleX));
-          const sh = Math.max(10, Math.round(rect.height * scaleY));
+          const sx = Math.max(0, Math.min(img.naturalWidth - 10, Math.round(rect.left * scaleX)));
+          const sy = Math.max(0, Math.min(img.naturalHeight - 10, Math.round(rect.top * scaleY)));
+          const sw = Math.max(10, Math.min(img.naturalWidth - sx, Math.round(rect.width * scaleX)));
+          const sh = Math.max(10, Math.min(img.naturalHeight - sy, Math.round(rect.height * scaleY)));
 
-          const targetW = 240;
-          const targetH = Math.min(420, Math.max(160, Math.round((sh / sw) * targetW)));
+          const targetW = 270;
+          const targetH = Math.min(480, Math.max(180, Math.round((sh / sw) * targetW)));
 
           const canvas = document.createElement('canvas');
           canvas.width = targetW;
           canvas.height = targetH;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-          resolve(canvas.toDataURL('image/jpeg', 0.72));
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
         } catch {
           resolve(null);
         }
@@ -462,25 +595,85 @@
     });
   }
 
+  function captureVideoElementFrame(videoEl) {
+    if (!videoEl || videoEl.tagName !== 'VIDEO' || !videoEl.videoWidth || !videoEl.videoHeight) {
+      return null;
+    }
+    try {
+      const targetW = 270;
+      const targetH = Math.min(480, Math.max(180, Math.round((videoEl.videoHeight / videoEl.videoWidth) * targetW)));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, targetW, targetH);
+      return canvas.toDataURL('image/jpeg', 0.78);
+    } catch {
+      return null;
+    }
+  }
+
   async function extractActiveTikTokVideo() {
-    const videoEl = findActiveVideoElement();
-    const meta = findContainerMetadata(videoEl);
+    const { mediaEl, container } = findActiveMediaAndContainer();
+    const meta = findContainerMetadata(mediaEl, container);
     let thumbnail = null;
 
-    if (videoEl) {
-      const rect = videoEl.getBoundingClientRect();
+    if (mediaEl) {
+      const rect = mediaEl.getBoundingClientRect();
       if (rect.width > 40 && rect.height > 40) {
+        const toastWasVisible = !els.centerToast.classList.contains('hidden');
+        const bannerWasVisible = !els.centerBanner.classList.contains('hidden');
+        els.centerToast.classList.add('hidden');
+        els.centerBanner.classList.add('hidden');
+
         try {
-          const resp = await chrome.runtime.sendMessage({ type: 'CAPTURE_TAB' });
-          if (resp && resp.ok && resp.dataUrl) {
-            thumbnail = await cropDataUrlToRect(resp.dataUrl, rect);
+          const resp = await chrome.runtime.sendMessage({
+            type: 'CAPTURE_TAB',
+            rect: {
+              left: rect.left,
+              top: rect.top,
+              width: rect.width,
+              height: rect.height,
+              viewportWidth: window.innerWidth,
+              viewportHeight: window.innerHeight
+            }
+          });
+          if (resp?.ok) {
+            if (resp.croppedDataUrl) {
+              thumbnail = resp.croppedDataUrl;
+            } else if (resp.dataUrl) {
+              thumbnail = await cropDataUrlToRect(resp.dataUrl, rect);
+            }
           }
         } catch {
-          // fallback below
+          // fall through to layer 2/3
+        } finally {
+          if (toastWasVisible) els.centerToast.classList.remove('hidden');
+          if (bannerWasVisible) els.centerBanner.classList.remove('hidden');
         }
       }
-      if (!thumbnail && videoEl.poster) {
-        thumbnail = videoEl.poster;
+
+      // Layer 2: direct <video> frame draw
+      if (!thumbnail && mediaEl.tagName === 'VIDEO') {
+        thumbnail = captureVideoElementFrame(mediaEl);
+      }
+
+      // Layer 3: poster or cover <img> inside container
+      if (!thumbnail && mediaEl.poster) {
+        thumbnail = mediaEl.poster;
+      }
+      if (!thumbnail && container?.querySelectorAll) {
+        const coverImgs = Array.from(container.querySelectorAll('img[src*="tiktokcdn"], img[mode="1"]'));
+        let bestCover = null;
+        let bestCoverArea = 0;
+        for (const img of coverImgs) {
+          const { area } = getViewportIntersectionArea(img);
+          if (area > bestCoverArea && img.src) {
+            bestCoverArea = area;
+            bestCover = img;
+          }
+        }
+        if (bestCover) thumbnail = bestCover.src;
       }
     }
 
@@ -723,6 +916,19 @@
         els.resEyebrow.textContent = r.wasDefaultFallback ? 'KİMSE GİRMEDİ (1₺)' : 'İHALE KAZANANI';
         els.resWinner.textContent = `${r.winnerAvatar} ${r.winnerName}`;
         els.resPrice.textContent = `${r.price}₺`;
+        if (r.video?.thumbnail) {
+          els.resThumb.src = r.video.thumbnail;
+          els.resThumb.classList.remove('hidden');
+        } else {
+          els.resThumb.classList.add('hidden');
+        }
+        els.resAuthor.textContent = r.video?.author || '';
+        if (r.video?.videoUrl) {
+          els.resLink.href = r.video.videoUrl;
+          els.resLink.classList.remove('hidden');
+        } else {
+          els.resLink.classList.add('hidden');
+        }
         els.btnNextTurn.textContent = r.allFilled ? '🗳️ Oylamaya Geç' : '➡️ Sonraki Tur';
       }
       return;
@@ -799,15 +1005,29 @@
       dots.className = 'slot-dots';
       for (let i = 0; i < state.config.slotCount; i += 1) {
         const s = p.slots[i];
-        const dot = document.createElement('div');
+        const hasLink = Boolean(s?.video?.videoUrl);
+        const dot = document.createElement(hasLink ? 'a' : 'div');
         dot.className = 'slot-dot' + (s ? ' filled' : '');
+        if (hasLink) {
+          dot.href = s.video.videoUrl;
+          dot.target = '_blank';
+          dot.rel = 'noopener noreferrer';
+          dot.title = `${s.video.author || ''} (${s.price}₺) — TikTok'ta aç`;
+        }
         if (s) {
           if (s.video?.thumbnail) {
             const img = document.createElement('img');
             img.src = s.video.thumbnail;
+            img.alt = s.video.author || 'Video';
             dot.appendChild(img);
           } else {
             dot.textContent = '🎬';
+          }
+          if (hasLink) {
+            const linkBadge = document.createElement('span');
+            linkBadge.className = 'tile-link-badge';
+            linkBadge.textContent = '↗';
+            dot.appendChild(linkBadge);
           }
           const pr = document.createElement('span');
           pr.className = 'slot-dot-price';
@@ -831,16 +1051,18 @@
 
       const head = document.createElement('div');
       head.className = 'squad-card-head';
-      head.innerHTML = `<span style="color:${item.color}">${item.avatar} ${item.name}</span><span style="color:#ffd166;">${item.badgeText}</span>`;
+      const totalSpent = (item.slots || []).reduce((acc, s) => acc + (s?.price || 0), 0);
+      head.innerHTML = `<span style="color:${item.color}">${item.avatar} ${item.name} <small style="font-size:11px;color:#94a3b8;font-weight:700;">(${totalSpent}₺ harcadı • ${item.budget}₺ kaldı)</small></span><span style="color:#ffd166;">${item.badgeText}</span>`;
       card.appendChild(head);
 
       const videos = document.createElement('div');
       videos.className = 'squad-videos';
       for (let i = 0; i < state.config.slotCount; i += 1) {
         const s = item.slots[i];
-        const tile = document.createElement(s?.video?.videoUrl ? 'a' : 'div');
+        const hasLink = Boolean(s?.video?.videoUrl);
+        const tile = document.createElement(hasLink ? 'a' : 'div');
         tile.className = 'squad-video-tile';
-        if (s?.video?.videoUrl) {
+        if (hasLink) {
           tile.href = s.video.videoUrl;
           tile.target = '_blank';
           tile.rel = 'noopener noreferrer';
@@ -850,13 +1072,28 @@
           if (s.video?.thumbnail) {
             const img = document.createElement('img');
             img.src = s.video.thumbnail;
+            img.alt = s.video.author || 'Video';
             tile.appendChild(img);
           } else {
             tile.textContent = '🎬';
           }
+          if (hasLink) {
+            const badge = document.createElement('span');
+            badge.className = 'tile-link-badge';
+            badge.textContent = '↗';
+            tile.appendChild(badge);
+          }
           const meta = document.createElement('div');
           meta.className = 'squad-video-meta';
-          meta.textContent = `${s.price}₺ ${s.video?.author || ''}`;
+          const priceSpan = document.createElement('span');
+          priceSpan.textContent = `${s.price}₺`;
+          meta.appendChild(priceSpan);
+          if (s.video?.author) {
+            const authorSpan = document.createElement('span');
+            authorSpan.className = 'squad-video-author';
+            authorSpan.textContent = s.video.author;
+            meta.appendChild(authorSpan);
+          }
           tile.appendChild(meta);
         } else {
           tile.textContent = `#${i + 1}`;

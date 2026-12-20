@@ -488,8 +488,8 @@
 }
 
 .slot-dot {
-  height: 28px;
-  border-radius: 6px;
+  height: 46px;
+  border-radius: 7px;
   background: rgba(0, 0, 0, 0.35);
   border: 1px dashed rgba(255, 255, 255, 0.15);
   overflow: hidden;
@@ -498,11 +498,18 @@
   font-size: 9px;
   color: #64748b;
   position: relative;
+  text-decoration: none;
+  transition: transform 0.1s ease, border-color 0.15s ease;
 }
 
 .slot-dot.filled {
   border-style: solid;
   border-color: rgba(37, 244, 238, 0.55);
+}
+
+a.slot-dot.filled:hover {
+  transform: scale(1.06);
+  border-color: #ffd166;
 }
 
 .slot-dot img {
@@ -516,11 +523,62 @@
   bottom: 0;
   right: 0;
   left: 0;
-  background: rgba(0, 0, 0, 0.78);
+  background: rgba(0, 0, 0, 0.8);
   color: #ffd166;
   font-size: 9px;
   font-weight: 900;
   text-align: center;
+  padding: 1px 2px;
+}
+
+.tile-link-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #25f4ee;
+  font-size: 9px;
+  font-weight: 900;
+  border-radius: 4px;
+  padding: 1px 3px;
+  line-height: 1.1;
+}
+
+.result-video-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 6px;
+}
+
+.result-mini-thumb {
+  width: 48px;
+  height: 74px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(37, 244, 238, 0.45);
+  background: #000;
+}
+
+.btn-link-video {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(37, 244, 238, 0.14);
+  border: 1px solid rgba(37, 244, 238, 0.45);
+  color: #25f4ee;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-radius: 9px;
+  margin-top: 4px;
+}
+
+.btn-link-video:hover {
+  background: rgba(37, 244, 238, 0.24);
 }
 
 /* Center Non-Blocking Toast / Celebration */
@@ -622,7 +680,7 @@
 
 .squads-showcase {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
   gap: 16px;
 }
 
@@ -645,6 +703,7 @@
   margin-bottom: 12px;
   font-size: 16px;
   font-weight: 800;
+  gap: 8px;
 }
 
 .squad-videos {
@@ -655,9 +714,10 @@
 
 .squad-video-tile {
   aspect-ratio: 9 / 15;
+  min-height: 155px;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   overflow: hidden;
   position: relative;
   display: grid;
@@ -665,6 +725,12 @@
   text-decoration: none;
   color: #94a3b8;
   font-size: 11px;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+a.squad-video-tile:hover {
+  transform: translateY(-2px);
+  border-color: #25f4ee;
 }
 
 .squad-video-tile img {
@@ -678,12 +744,21 @@
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 14px 4px 4px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.9));
+  padding: 18px 5px 5px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.92));
   font-size: 10px;
   font-weight: 800;
   color: #ffd166;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.squad-video-author {
+  color: #e2e8f0;
+  font-weight: 700;
+  font-size: 9px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

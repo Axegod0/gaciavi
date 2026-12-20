@@ -222,6 +222,47 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+async function blobToDataUrl(blob) {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return `data:${blob.type || 'image/jpeg'};base64,${btoa(binary)}`;
+}
+
+async function cropCapturedDataUrl(dataUrl, rect) {
+  if (!rect || rect.width < 20 || rect.height < 20 || !rect.viewportWidth || !rect.viewportHeight) {
+    return null;
+  }
+  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') {
+    return null;
+  }
+  const resp = await fetch(dataUrl);
+  const blob = await resp.blob();
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const scaleX = bitmap.width / rect.viewportWidth;
+    const scaleY = bitmap.height / rect.viewportHeight;
+    const sx = Math.max(0, Math.min(bitmap.width - 10, Math.round(rect.left * scaleX)));
+    const sy = Math.max(0, Math.min(bitmap.height - 10, Math.round(rect.top * scaleY)));
+    const sw = Math.max(10, Math.min(bitmap.width - sx, Math.round(rect.width * scaleX)));
+    const sh = Math.max(10, Math.min(bitmap.height - sy, Math.round(rect.height * scaleY)));
+
+    const targetW = 270;
+    const targetH = Math.min(480, Math.max(180, Math.round((sh / sw) * targetW)));
+    const canvas = new OffscreenCanvas(targetW, targetH);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 });
+    return await blobToDataUrl(outBlob);
+  } finally {
+    bitmap.close();
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== 'object') return false;
 
@@ -231,13 +272,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false, error: 'Sekme penceresi bulunamadı.' });
       return false;
     }
-    chrome.tabs.captureVisibleTab(winId, { format: 'jpeg', quality: 72 }, (dataUrl) => {
+    chrome.tabs.captureVisibleTab(winId, { format: 'jpeg', quality: 82 }, async (dataUrl) => {
       if (chrome.runtime.lastError || !dataUrl) {
-        sendResponse({
-          ok: false,
-          error: chrome.runtime.lastError?.message || 'Ekran görüntüsü alınamadı.'
-        });
+        const errMsg = chrome.runtime.lastError?.message || 'Ekran görüntüsü alınamadı.';
+        console.warn('[Gacı Avı] captureVisibleTab error:', errMsg);
+        sendResponse({ ok: false, error: errMsg });
         return;
+      }
+      try {
+        const croppedDataUrl = await cropCapturedDataUrl(dataUrl, msg.rect);
+        if (croppedDataUrl) {
+          sendResponse({ ok: true, croppedDataUrl });
+          return;
+        }
+      } catch (err) {
+        console.warn('[Gacı Avı] crop failed, returning full frame:', err?.message || err);
       }
       sendResponse({ ok: true, dataUrl });
     });

@@ -3,6 +3,7 @@ import { GameRoom } from './gameEngine.js';
 import { getLanIp } from './network.js';
 import {
   broadcastRealtimeUpdate,
+  enrichTikTokVideoMeta,
   isSupabaseConfigured,
   isVercelWithoutSupabase,
   loadRoomSnapshot,
@@ -203,9 +204,10 @@ export function createCoordinator(options = {}) {
     return withLock(async () => {
       await ensureHydrated(true);
 
-      // Upload thumbnail to Supabase Storage CDN before locking room mutation
+      // Enrich missing metadata via oEmbed and upload thumbnail to Supabase Storage CDN
       let videoPayload = msg.video;
       if (msg.type === 'start_auction' && videoPayload) {
+        videoPayload = await enrichTikTokVideoMeta(videoPayload);
         videoPayload = await uploadThumbnailIfNeeded(videoPayload);
       }
 

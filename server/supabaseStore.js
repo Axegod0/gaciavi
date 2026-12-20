@@ -133,6 +133,84 @@ export async function uploadThumbnailIfNeeded(videoMeta) {
   return videoMeta;
 }
 
+export async function enrichTikTokVideoMeta(videoMeta, options = {}) {
+  if (!videoMeta || typeof videoMeta !== 'object') return videoMeta;
+
+  const rawUrl = typeof videoMeta.videoUrl === 'string' ? videoMeta.videoUrl.trim() : '';
+  const idMatch = rawUrl.match(/\/(?:video|photo)\/(\d{15,22})/);
+  if (!idMatch) return videoMeta;
+
+  const videoId = idMatch[1];
+  const needsAuthor = !videoMeta.author || videoMeta.author === '@tiktok' || videoMeta.author === 'tiktok';
+  const needsCaption = !videoMeta.caption || !videoMeta.caption.trim();
+  const needsThumb = !videoMeta.thumbnail;
+
+  if (!needsAuthor && !needsCaption && !needsThumb) {
+    return videoMeta;
+  }
+
+  const fetchImpl = options.fetchFn || fetch;
+  const next = { ...videoMeta };
+
+  try {
+    const oembedUrl = `https://www.tiktok.com/oembed?url=${encodeURIComponent(rawUrl)}`;
+    const res = await fetchImpl(oembedUrl, { signal: AbortSignal.timeout(2500) });
+    if (!res || !res.ok) return next;
+
+    const data = await res.json();
+    if (!data || typeof data !== 'object') return next;
+
+    if (needsAuthor && typeof data.author_unique_id === 'string' && data.author_unique_id.trim()) {
+      const handle = data.author_unique_id.trim().replace(/^@/, '');
+      next.author = `@${handle}`;
+      if (rawUrl.includes('/@_/')) {
+        next.videoUrl = `https://www.tiktok.com/@${handle}/video/${videoId}`;
+      }
+    }
+
+    if (needsCaption && typeof data.title === 'string' && data.title.trim()) {
+      next.caption = data.title.trim().slice(0, 140);
+    }
+
+    if (needsThumb && typeof data.thumbnail_url === 'string' && /^https?:\/\//i.test(data.thumbnail_url)) {
+      const supabase = getSupabaseAdmin();
+      if (supabase) {
+        try {
+          const imgRes = await fetchImpl(data.thumbnail_url, { signal: AbortSignal.timeout(2500) });
+          if (imgRes && imgRes.ok) {
+            const contentType = imgRes.headers?.get?.('content-type') || 'image/jpeg';
+            const arrayBuf = await imgRes.arrayBuffer();
+            const buffer = Buffer.from(arrayBuf);
+            const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+            const filePath = `thumbs/${videoId}_${Date.now()}.${ext}`;
+            await ensureBuckets();
+            const { error } = await supabase.storage.from(THUMBS_BUCKET).upload(filePath, buffer, {
+              upsert: true,
+              contentType,
+              cacheControl: '3600'
+            });
+            if (!error) {
+              const { data: pubData } = supabase.storage.from(THUMBS_BUCKET).getPublicUrl(filePath);
+              if (pubData?.publicUrl) {
+                next.thumbnail = pubData.publicUrl;
+              }
+            }
+          }
+        } catch {
+          // fallback below
+        }
+      }
+      if (!next.thumbnail) {
+        next.thumbnail = data.thumbnail_url;
+      }
+    }
+  } catch (err) {
+    console.warn('[supabaseStore] oEmbed enrich skipped:', err?.message || err);
+  }
+
+  return next;
+}
+
 export async function loadRoomSnapshot() {
   const supabase = getSupabaseAdmin();
   if (!supabase) {
